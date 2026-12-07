@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ゾンビ・サバイバル 3D</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&display=swap">
+<style>
+/* VOICE: 夜の墓地で生き残る、にぎやかなアクションゲーム
+   IDEA: 壊れた柵に囲まれた夜の広場を斜め上から見下ろすボードゲーム盤
+   PICTURE: ブロック人形のプレイヤーとゾンビが動く3Dの盤面そのもの
+   COLOUR and TYPE: 夜の深緑、ゾンビのライム、P1は空色・P2はピンク
+   LAYOUT: 盤面を全画面、上端にHUD、開始画面は左に設定・右にランキング */
+:root{--lime:#a3e635;--lime-d:#365314;--p1:#38bdf8;--p2:#fb7185}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b1611;overflow:hidden;touch-action:none;font-family:"Hiragino Sans","Noto Sans JP",sans-serif;user-select:none;-webkit-user-select:none;color:#fff}
+canvas{display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<style>
+#hud{position:fixed;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-weight:700;text-shadow:0 2px 4px #000;gap:12px}
+.pl{background:rgba(0,0,0,.45);border-radius:10px;padding:8px 12px;width:250px}
+.pl .nm{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:12px;background:#4a1010;border-radius:6px;overflow:hidden;margin-top:5px;border:2px solid #000}
+.bar i{display:block;height:100%;width:100%;background:#4ade80;transition:width .15s}
+.pw{font-size:14px;margin-top:4px;min-height:20px}
+.pl .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pl .sc{font-size:24px;font-variant-numeric:tabular-nums;color:#fde047}
+.gun{font-size:13px;margin-top:6px;display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
+.gun span:last-child{color:#cbd5e1;font-weight:600}
+.gun span:first-child{overflow:hidden;text-overflow:ellipsis}
+.xp{height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;margin-top:3px}
+.xp i{display:block;height:100%;width:0;background:#fde047;transition:width .2s}
+#mid{text-align:center;font-size:16px;background:rgba(0,0,0,.45);border-radius:10px;padding:6px 16px}
+#mid small{font-size:13px}
+.bbar{width:190px;height:10px;background:#4a1010;border-radius:5px;overflow:hidden;border:2px solid #000;margin:3px auto 1px}
+.bbar i{display:block;height:100%;background:#60a5fa;transition:width .15s}
+#mid.hit{box-shadow:0 0 0 3px #ef4444}
+#mid b{color:var(--lime);font-size:24px;font-variant-numeric:tabular-nums}
+#banner{position:fixed;left:0;right:0;top:26%;text-align:center;font-size:clamp(36px,7vw,64px);font-weight:900;color:var(--lime);text-shadow:0 4px 0 #000,0 0 24px rgba(0,0,0,.8);pointer-events:none;opacity:0;transition:opacity .3s}
+#banner.on{opacity:1}
+.ftxt{position:fixed;left:0;top:0;pointer-events:none;font-weight:800;font-size:18px;text-shadow:0 2px 3px #000;transform:translate(-50%,-50%);white-space:nowrap}
+.stick{position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border:3px solid rgba(255,255,255,.35);border-radius:50%;pointer-events:none;display:none}
+.stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.45)}
+</style>
+<div id="hud" class="hidden">
+  <div class="pl" id="hp0"><div class="top"><span class="nm" id="n0">P1</span><b class="sc" id="sc0">0</b></div><div class="bar"><i id="b0"></i></div><div class="gun" id="g0"></div><div class="xp"><i id="x0"></i></div><div class="pw" id="w0"></div></div>
+  <div id="mid">WAVE <b id="wave">1</b><div class="bbar"><i id="bb"></i></div><small id="bl">基地</small></div>
+  <div class="pl" id="hp1"><div class="top"><span class="nm" id="n1">P2</span><b class="sc" id="sc1">0</b></div><div class="bar"><i id="b1"></i></div><div class="gun" id="g1"></div><div class="xp"><i id="x1"></i></div><div class="pw" id="w1"></div></div>
+</div>
+<div id="banner"></div>
+<div class="stick" id="s0"><i></i></div>
+<div class="stick" id="s1"><i></i></div>
+
+<style>
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,10,8,.8);padding:20px;overflow:auto;touch-action:auto}
+.panel{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;max-width:1000px;width:100%;align-items:start;margin:auto}
+@media(max-width:760px){.panel{grid-template-columns:minmax(0,1fr)}}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 10px;color:var(--lime);text-shadow:0 4px 0 var(--lime-d);text-wrap:balance}
+h2{font-size:22px;margin:0 0 10px}
+p{margin:4px 0;line-height:1.6}
+.seg{display:flex;gap:8px;margin:14px 0}
+.seg button,.tabs button{flex:1;font:inherit;font-weight:800;font-size:18px;padding:10px;border-radius:12px;border:2px solid #4b5563;background:#1f2937;color:#fff;cursor:pointer;min-height:44px}
+.seg button.on,.tabs button.on{background:var(--lime);border-color:var(--lime);color:#111}
+button:focus-visible,input:focus-visible{outline:3px solid #fde047;outline-offset:2px}
+label{display:block;font-size:14px;margin:10px 0 4px;color:#d1d5db}
+input{width:100%;font:inherit;font-size:18px;padding:10px 12px;border-radius:10px;border:2px solid #4b5563;background:#111827;color:#fff;user-select:text;-webkit-user-select:text}
+.howto{background:rgba(255,255,255,.07);border-radius:12px;padding:10px 14px;margin-top:14px;font-size:15px}
+.howto p{margin:3px 0}
+.go{margin-top:18px;width:100%;font:inherit;font-size:24px;padding:14px;border:none;border-radius:14px;background:var(--lime);color:#111;font-weight:900;cursor:pointer;box-shadow:0 5px 0 var(--lime-d)}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 var(--lime-d)}
+.go.sub{background:#374151;box-shadow:0 5px 0 #111;color:#fff;font-size:18px;margin-top:12px}
+.rank{background:rgba(255,255,255,.07);border-radius:14px;padding:16px}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{font-size:15px;padding:6px}
+ol{list-style:none;margin:0;padding:0;min-height:120px}
+ol li{display:grid;grid-template-columns:2em minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.08);font-size:16px}
+ol li.msg{display:block;color:#9ca3af;border:0}
+ol li .n{font-weight:900;color:#9ca3af;text-align:right}
+ol li:nth-child(1) .n{color:#facc15}ol li:nth-child(2) .n{color:#e5e7eb}ol li:nth-child(3) .n{color:#f59e0b}
+ol li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ol li .sc{font-weight:800;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ol li .wv{font-size:13px;color:#9ca3af;white-space:nowrap}
+ol li.me{background:rgba(163,230,53,.2);border-radius:8px}
+.note{font-size:13px;color:#9ca3af;margin-top:10px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:3px}
+#result{font-size:22px;font-weight:800}
+/* タイトル画面 */
+#start{display:block;background:radial-gradient(ellipse at 50% 58%,rgba(5,8,12,0) 25%,rgba(5,8,12,.5) 65%,rgba(5,8,12,.9)),linear-gradient(rgba(5,8,12,.55),rgba(5,8,12,0) 38%,rgba(5,8,12,.1) 60%,rgba(5,8,12,.85))}
+#start::before,#start::after{content:"";position:fixed;left:0;right:0;height:7vh;background:#000;pointer-events:none;z-index:1}
+#start::before{top:0;box-shadow:0 0 40px 30px #000}#start::after{bottom:0;box-shadow:0 0 40px 30px #000}
+.wrap{position:relative;z-index:2;max-width:1060px;margin:0 auto;padding:7vh 0 9vh}
+.hero{text-align:center;min-height:86vh;display:flex;flex-direction:column;align-items:center;padding:clamp(16px,5vh,56px) 0 clamp(16px,4vh,40px)}
+.hero .sp{flex:1;min-height:24px}
+.hero .seg,.hero .go{width:min(440px,100%)}
+.hero .seg button{background:rgba(17,24,39,.8)}.hero .seg button.on{background:var(--lime)}
+.kick{font-size:clamp(12px,1.6vw,16px);font-weight:800;letter-spacing:.6em;text-indent:.6em;color:#ef4444;text-shadow:0 0 12px rgba(239,68,68,.7)}
+.logo{font-family:"Dela Gothic One","Hiragino Sans","Noto Sans JP",sans-serif;font-size:clamp(38px,9vw,104px);line-height:1.08;margin:.12em 0 .1em;
+  filter:drop-shadow(0 .05em 0 #0b1503) drop-shadow(0 0 .32em rgba(163,230,53,.5));animation:flick 7s infinite}
+.logo span{display:inline-block;background:linear-gradient(#fbffe9 18%,#c5f25c 52%,#5c9413 88%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.logo em{display:inline-block;font-style:normal;font-size:.46em;color:#fff;background:#b91c1c;padding:.02em .3em .08em;margin-left:.25em;border-radius:.12em;transform:rotate(-7deg) translateY(-.5em);box-shadow:0 0 .6em rgba(220,38,38,.8)}
+@keyframes flick{0%,41%,43%,45%,100%{opacity:1}42%,44%{opacity:.55}}
+.tag{font-size:clamp(15px,2vw,20px);font-weight:700;color:#e5e7eb;text-shadow:0 2px 8px #000;margin:0}
+.scrollhint{margin-top:clamp(14px,3vh,28px);color:#9ca3af;font-size:13px}
+.glass,#start .rank{background:rgba(9,13,17,.74);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+#startBtn{font-family:"Dela Gothic One","Hiragino Sans",sans-serif;font-size:28px;letter-spacing:.15em;animation:pulse 1.8s infinite}
+@keyframes pulse{50%{box-shadow:0 5px 0 var(--lime-d),0 0 30px 6px rgba(163,230,53,.55)}}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.card{border:2px solid;border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.05)}
+.card .ct{font-weight:900;font-size:17px}
+.sws{display:flex;flex-wrap:wrap;gap:8px}
+.swb{width:36px;height:36px;border-radius:50%;border:3px solid rgba(255,255,255,.25);cursor:pointer;padding:0}
+.swb.on{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35)}
+.parts{display:grid;gap:6px}
+.pb{font:inherit;text-align:left;color:#fff;background:#1f2937;border:2px solid #4b5563;border-radius:10px;padding:7px 10px;cursor:pointer;min-height:44px}
+.pb b{display:block;font-size:15px}.pb small{color:#cbd5e1;font-size:13px}
+.pb.on{border-color:var(--lime);background:#2a3a14}
+.prev{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:#cbd5e1}
+.prev svg{width:120px;height:50px;flex:none}
+.gt{width:100%;border-collapse:collapse}
+.gt td{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.08);vertical-align:middle;font-size:14px}
+.gt td:first-child{width:110px}.gt svg{width:104px;height:44px}
+.gt .need{font-weight:900;color:#fde047;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gt b{font-size:15px}.gt small{color:#cbd5e1}
+#regMsg{color:var(--lime);font-weight:700;min-height:1.6em}
+</style>
+<div id="start" class="screen">
+  <div class="wrap">
+  <header class="hero">
+    <div class="kick">ZOMBIE SURVIVAL</div>
+    <h1 class="logo" style="text-shadow:none"><span>ゾンビ・</span><span>サバイバル</span><em>3D</em></h1>
+    <p class="tag">基地を守れ。銃を進化させろ。1ウェーブでも長く生き残れ。</p>
+    <div class="sp"></div>
+    <div class="seg" id="modeSeg"><button data-m="1" class="on">1人プレイ</button><button data-m="2">2人プレイ</button></div>
+    <button class="go" id="startBtn" style="margin-top:6px">スタート</button>
+    <div class="scrollhint">▼ 下にスクロールすると、銃のカスタマイズ・進化表・ランキング</div>
+  </header>
+  <div class="panel">
+    <div class="glass">
+      <div id="cards"></div>
+      <div class="howto" id="howto"></div>
+    </div>
+    <div class="rank">
+      <div class="tabs" id="rtabs"><button data-t="gun" class="on">銃の進化表</button><button data-t="rank">ランキング</button></div>
+      <div id="gunBox">
+        <p class="note" style="margin:0 0 6px">ゾンビを倒してポイントを貯めると、銃が自動で進化します。</p>
+        <table class="gt"><tbody id="gunTable"></tbody></table>
+      </div>
+      <div id="rankBox" class="hidden">
+        <div class="tabs" id="tabsA"><button data-m="1" class="on">1人プレイ</button><button data-m="2">2人プレイ</button></div>
+        <ol id="listA"></ol>
+        <div class="note" id="noteA"></div>
+      </div>
+    </div>
+  </div>
+  </div>
+</div>
+
+<div id="over" class="screen hidden">
+  <div class="panel">
+    <div>
+      <h1>GAME OVER</h1>
+      <p id="result"></p>
+      <p id="regMsg"></p>
+      <button class="go" id="retryBtn">もう一度</button>
+      <button class="go sub" id="titleBtn">タイトルへ</button>
+    </div>
+    <div class="rank">
+      <h2 id="rankTitleB">ランキング</h2>
+      <ol id="listB"></ol>
+      <div class="note" id="noteB"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const AX = 20, AZ = 13;            // 広場の半径（横・奥行き）
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// ---------- 保存 ----------
+const ls = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+// ---------- 銃のデータ ----------
+const GUNS = [
+  { name: 'ハンドガン',         need: 0,    desc: '最初の銃。1発ずつ撃つ',               shots: 1, ang: 0,   cool: .22, dmg: 1, spd: 30, pierce: 0, blast: 0,   size: .17, len: .9 },
+  { name: 'マシンガン',         need: 300,  desc: '連射がとても速い',                     shots: 1, ang: 0,   cool: .1,  dmg: 1, spd: 34, pierce: 0, blast: 0,   size: .15, len: 1.2 },
+  { name: 'ショットガン',       need: 800,  desc: '3方向に弾が広がる',                    shots: 3, ang: .16, cool: .2,  dmg: 1, spd: 30, pierce: 0, blast: 0,   size: .17, len: 1.1 },
+  { name: 'レーザーライフル',   need: 1500, desc: '威力2倍。ゾンビを3体まで貫通',          shots: 1, ang: 0,   cool: .12, dmg: 2, spd: 48, pierce: 3, blast: 0,   size: .14, len: 1.5 },
+  { name: 'ロケットランチャー', need: 2500, desc: '当たると爆発して周りもまとめて倒す',    shots: 1, ang: 0,   cool: .38, dmg: 3, spd: 24, pierce: 0, blast: 2.8, size: .32, len: 1.4 },
+  { name: 'ギャラクシーブラスター', need: 4000, desc: '3方向に貫通する爆発弾を撃つ最強の銃', shots: 3, ang: .13, cool: .16, dmg: 2, spd: 40, pierce: 2, blast: 1.6, size: .24, len: 1.6 }
+];
+const PARTS = {
+  grip:   { name: '速射グリップ', desc: '連射が25%速くなる', cool: .75 },
+  barrel: { name: '強化バレル',   desc: '弾が速く飛び、もう1体貫通する', spd: 1.3, pierce: 1 },
+  muzzle: { name: 'ワイドマズル', desc: '左右に1発ずつ弾が増える（連射は少し遅くなる）', extra: 2, cool: 1.25 }
+};
+const COLORS = [
+  { name: 'ゴールド', css: '#facc15', hex: 0xfacc15 },
+  { name: 'シルバー', css: '#cbd5e1', hex: 0xcbd5e1 },
+  { name: 'ブラック', css: '#52525b', hex: 0x3f3f46 },
+  { name: 'レッド',   css: '#ef4444', hex: 0xef4444 },
+  { name: 'ブルー',   css: '#3b82f6', hex: 0x3b82f6 },
+  { name: 'グリーン', css: '#22c55e', hex: 0x22c55e },
+  { name: 'パープル', css: '#a855f7', hex: 0xa855f7 }
+];
+const names = [ls.get('zs_name0', ''), ls.get('zs_name1', '')];
+const custom = ls.get('zs_custom', null) || [{ color: 0, part: 'grip' }, { color: 3, part: 'barrel' }];
+custom.forEach(c => { if (!COLORS[c.color]) c.color = 0; if (!PARTS[c.part]) c.part = 'grip'; });
+
+function gunSVG(lv, col, part){
+  const L = [50, 62, 58, 70, 70, 80][lv], T = 10 + lv * 1.5, b = 18 + T;
+  let s = `<svg viewBox="0 0 120 50" aria-hidden="true">`;
+  if (lv >= 4) s += `<rect x="${20 + L * .45}" y="13" width="${L * .6}" height="${T + 10}" rx="${(T + 10) / 2}" fill="${col}" stroke="#222" stroke-width="2"/>`;
+  s += `<rect x="20" y="18" width="${L}" height="${T}" rx="3" fill="${col}" stroke="#222" stroke-width="2"/>`;
+  s += `<rect x="22" y="${b - 1}" width="11" height="17" rx="2" fill="#333" transform="skewX(-12)"/>`;
+  if (lv >= 1) s += `<rect x="44" y="${b}" width="8" height="13" fill="#333"/>`;
+  if (lv >= 2) s += `<rect x="30" y="12" width="${L * .4}" height="6" fill="#333"/>`;
+  if (lv >= 3) s += `<rect x="40" y="5" width="22" height="7" rx="2" fill="#5eead4" stroke="#222"/>`;
+  if (lv >= 5) s += `<rect x="22" y="20" width="${L - 4}" height="2.5" fill="#e879f9"/><rect x="22" y="${b - 5}" width="${L - 4}" height="2.5" fill="#e879f9"/>`;
+  if (part === 'grip') s += `<rect x="${20 + L * .72}" y="${b}" width="7" height="12" rx="2" fill="#555"/>`;
+  if (part === 'barrel') s += `<rect x="${20 + L}" y="${18 + T / 2 - 2.5}" width="17" height="5" fill="#555"/>`;
+  if (part === 'muzzle') s += `<rect x="${18 + L}" y="13" width="9" height="${T + 10}" rx="2" fill="#555"/>`;
+  return s + '</svg>';
+}
+
+// ---------- 効果音 ----------
+let ac = null;
+function beep(freq, dur, type = 'square', vol = 0.05){
+  try{
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + dur);
+  }catch(e){}
+}
+
+// ---------- 3D の準備 ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.prepend(renderer.domElement);
+const cv = renderer.domElement;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05080c);
+scene.fog = new THREE.FogExp2(0x05080c, .013);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+const camBase = new THREE.Vector3();
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  const k = Math.max(1, 1.6 / camera.aspect);
+  camBase.set(0, 32 * k, 22 * k);
+  camera.position.copy(camBase);
+  camera.lookAt(0, 0, 1);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+scene.add(new THREE.HemisphereLight(0x8c9cc0, 0x23261a, .9));
+const sun = new THREE.DirectionalLight(0xd6e0ff, 1.25);   // 月明かり
+sun.position.set(-18, 30, -10); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006;
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 24, bottom: -24, near: 1, far: 90 });
+scene.add(sun);
+
+// 形と色の使い回し
+const G = {};
+const bx = (w, h, d) => G[w + '_' + h + '_' + d] || (G[w + '_' + h + '_' + d] = new THREE.BoxGeometry(w, h, d));
+const lam = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: .9, metalness: 0 }, o || {}));
+const cyl = (a, b, h, n = 10) => G['c' + a + '_' + b + '_' + h + '_' + n] || (G['c' + a + '_' + b + '_' + h + '_' + n] = new THREE.CylinderGeometry(a, b, h, n));
+const sph = r => G['s' + r] || (G['s' + r] = new THREE.SphereGeometry(r, 14, 10));
+const BM = {};
+const basic = c => BM[c] || (BM[c] = new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
+function mesh(geo, m, x, y, z, shadow = true){
+  const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = shadow; return o;
+}
+
+// 地面（土と草むら）
+function makeGround(rx, rz){
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3d4029'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 90; i++){
+    const x = Math.random() * 512, y = Math.random() * 512, r = 30 + Math.random() * 70;
+    const col = Math.random() < .65 ? '48,78,34' : '78,62,40';
+    for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]){
+      const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      gr.addColorStop(0, `rgba(${col},.5)`); gr.addColorStop(1, `rgba(${col},0)`);
+      g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+    }
+  }
+  for (let i = 0; i < 5000; i++){
+    const x = Math.random() * 512, y = Math.random() * 512;
+    g.strokeStyle = `rgba(${60 + Math.random() * 50},${85 + Math.random() * 60},${35 + Math.random() * 30},${.25 + Math.random() * .4})`;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.random() * 4 - 2, y - 2 - Math.random() * 5); g.stroke();
+  }
+  for (let i = 0; i < 1500; i++){
+    g.fillStyle = `rgba(0,0,0,${Math.random() * .25})`;
+    g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, rz);
+  t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  return t;
+}
+const outer = new THREE.Mesh(new THREE.PlaneGeometry(200, 160), lam(0x6a6a6a, { map: makeGround(20, 16) }));
+outer.rotation.x = -Math.PI / 2; outer.receiveShadow = true; scene.add(outer);
+const arena = new THREE.Mesh(new THREE.PlaneGeometry(AX * 2, AZ * 2), lam(0xffffff, { map: makeGround(AX / 6, AZ / 6) }));
+arena.rotation.x = -Math.PI / 2; arena.position.y = 0.01; arena.receiveShadow = true; scene.add(arena);
+
+// 壊れた柵
+const woodM = lam(0x6b4a2b), stoneM = lam(0x7c8580), barkM = lam(0x3b2c22);
+function fenceSide(x1, z1, x2, z2){
+  const n = Math.round(Math.hypot(x2 - x1, z2 - z1) / 2);
+  const has = [];
+  for (let i = 0; i <= n; i++){
+    has[i] = Math.random() > .22;
+    const x = x1 + (x2 - x1) * i / n, z = z1 + (z2 - z1) * i / n;
+    if (has[i]) scene.add(mesh(bx(.3, 1.1, .3), woodM, x, .55, z));
+    if (i > 0 && has[i] && has[i-1] && Math.random() < .75){
+      const r = mesh(bx(2, .18, .12), woodM, x - (x2 - x1) / n / 2, .7, z - (z2 - z1) / n / 2);
+      r.rotation.y = Math.atan2(-(z2 - z1), x2 - x1);
+      scene.add(r);
+    }
+  }
+}
+fenceSide(-AX, -AZ, AX, -AZ); fenceSide(-AX, AZ, AX, AZ);
+fenceSide(-AX, -AZ, -AX, AZ); fenceSide(AX, -AZ, AX, AZ);
+
+// 墓石と枯れ木
+function outside(){
+  for (;;){
+    const x = rand(-34, 34), z = rand(-26, AZ);
+    if (Math.abs(x) > AX + 2 || z < -AZ - 2) return { x, z };
+  }
+}
+for (let i = 0; i < 22; i++){
+  const p = outside(), g = new THREE.Group();
+  g.add(mesh(bx(1, 1.2, .3), stoneM, 0, .6, 0));
+  g.add(mesh(bx(.7, .3, .3), stoneM, 0, 1.3, 0));
+  g.position.set(p.x, 0, p.z); g.rotation.y = rand(-.4, .4); g.rotation.z = rand(-.15, .15);
+  scene.add(g);
+}
+for (let i = 0; i < 8; i++){
+  const p = outside(), g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(.25, .45, 4, 6), barkM, 0, 2, 0));
+  for (let k = 0; k < 3; k++){
+    const b = mesh(bx(.18, 1.8, .18), barkM, 0, 2.6 + k * .5, 0);
+    b.rotation.z = (k % 2 ? 1 : -1) * rand(.5, 1); b.rotation.y = rand(0, 6);
+    g.add(b);
+  }
+  g.position.set(p.x, 0, p.z); scene.add(g);
+}
+const moon = new THREE.Mesh(new THREE.SphereGeometry(5, 20, 14), new THREE.MeshBasicMaterial({ color: 0xf5f3d0, fog: false }));
+moon.position.set(-30, 30, -70); scene.add(moon);
+
+// たいまつ
+const torches = [];
+for (const [x, z] of [[-AX, -AZ], [AX, -AZ]]){
+  scene.add(mesh(bx(.35, 2.4, .35), woodM, x, 1.2, z));
+  scene.add(mesh(bx(.45, .45, .45), new THREE.MeshBasicMaterial({ color: 0xffa040 }), x, 2.6, z, false));
+  const l = new THREE.PointLight(0xff9a3c, 1.2, 20); l.position.set(x, 3, z);
+  scene.add(l); torches.push(l);
+}
+
+// ---------- 基地 ----------
+const BASE = { x: 0, z: 0, r: 2.7, hp: 400, max: 400 };
+const baseGroup = new THREE.Group();
+{
+  const conc = lam(0x74777a), dark = lam(0x3a3d40), bag = lam(0x8c7c58);
+  baseGroup.add(mesh(bx(3.4, 2.2, 3.4), conc, 0, 1.1, 0));
+  baseGroup.add(mesh(bx(3.9, .25, 3.9), dark, 0, 2.32, 0));
+  baseGroup.add(mesh(bx(.9, 1.5, .1), dark, 0, .75, 1.72));
+  for (const sx of [-1, 1]) baseGroup.add(mesh(bx(.8, .3, .06), basic(0xffd27a), sx * 1.1, 1.5, 1.72, false));
+  for (const sz of [-1, 1]) baseGroup.add(mesh(bx(.06, .3, 1.6), basic(0xffd27a), sz * 1.72, 1.5, 0, false));
+  baseGroup.add(mesh(cyl(.04, .04, 2.6, 6), dark, 1.2, 3.7, -1.2));
+  baseGroup.add(mesh(sph(.1), basic(0xff3030), 1.2, 5.05, -1.2, false));
+  baseGroup.add(mesh(bx(1, .6, .7), lam(0x4b5a3a), -1, 2.75, .6));
+  for (let k = 0; k < 16; k++) for (let row = 0; row < 2; row++){
+    if (row === 1 && k % 3 === 0) continue;
+    const a = (k + row * .5) / 16 * Math.PI * 2;
+    if (Math.abs(Math.sin(a)) < .28 && Math.cos(a) > 0) continue;   // 出入口
+    const sb = mesh(sph(.42), bag, Math.sin(a) * 2.6, .22 + row * .4, Math.cos(a) * 2.6);
+    sb.scale.set(1.25, .55, .8); sb.rotation.y = a; sb.receiveShadow = true;
+    baseGroup.add(sb);
+  }
+  const bl = new THREE.PointLight(0xffc880, 1.6, 14, 2); bl.position.set(0, 2.9, 3);
+  baseGroup.add(bl);
+  baseGroup.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
+}
+scene.add(baseGroup);
+function pushOutOfBase(o, r){
+  const dx = o.x - BASE.x, dz = o.z - BASE.z, d = Math.hypot(dx, dz) || .001, m = BASE.r + r;
+  if (d < m){ o.x = BASE.x + dx / d * m; o.z = BASE.z + dz / d * m; }
+}
+
+// ---------- キャラクター（人の体つきに近い形） ----------
+const eyeM = new THREE.MeshBasicMaterial({ color: 0xd9d3a0 }), darkM = lam(0x18181b), bootM = lam(0x26221e);
+function makeChar(o){
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const mShirt = lam(o.shirt), mSkin = lam(o.skin, { roughness: .75 }), mPants = lam(o.pants);
+  const legs = [], arms = [];
+  for (const s of [-1, 1]){
+    const pv = new THREE.Group(); pv.position.set(s * .19, .88, 0);
+    pv.add(mesh(cyl(.16, .12, .86), mPants, 0, -.4, 0));
+    pv.add(mesh(bx(.2, .14, .38), bootM, 0, -.82, .07));
+    body.add(pv); legs.push(pv);
+  }
+  const torso = mesh(cyl(.38, .3, .85, 14), mShirt, 0, 1.3, 0); torso.scale.z = .62; body.add(torso);
+  body.add(mesh(cyl(.1, .11, .16, 8), mSkin, 0, 1.78, 0));
+  const head = mesh(sph(.27), mSkin, 0, 2.03, 0); head.scale.set(.95, 1.1, 1); body.add(head);
+  for (const s of [-1, 1]){
+    const pv = new THREE.Group(); pv.position.set(s * .46, 1.6, 0);
+    pv.add(mesh(sph(.16), mShirt, 0, 0, 0));
+    const up = mesh(cyl(.1, .09, .42, 8), mShirt, 0, 0, .21); up.rotation.x = Math.PI / 2; pv.add(up);
+    const fore = mesh(cyl(.085, .075, .4, 8), o.zombie ? mSkin : mShirt, 0, 0, .6); fore.rotation.x = Math.PI / 2; pv.add(fore);
+    pv.add(mesh(sph(.09), mSkin, 0, 0, .84));
+    if (!o.zombie) pv.rotation.y = -s * .42;
+    body.add(pv); arms.push(pv);
+  }
+  if (o.zombie){
+    body.rotation.x = .2;                       // 前かがみ
+    head.rotation.z = rand(-.3, .3);
+    for (const s of [-1, 1]) body.add(mesh(sph(.045), eyeM, s * .1, 2.07, .24, false));
+    body.add(mesh(bx(.16, .07, .05), darkM, 0, 1.92, .25, false));
+    const tear = mesh(bx(.3, .22, .05), darkM, rand(-.12, .12), rand(1.1, 1.5), .22, false); body.add(tear);
+  } else {
+    const hair = mesh(sph(.285), lam(o.hair), 0, 2.1, -.04); hair.scale.set(1, .8, 1); body.add(hair);
+    for (const s of [-1, 1]) body.add(mesh(sph(.035), darkM, s * .1, 2.06, .24, false));
+    body.add(mesh(bx(.46, .55, .22), lam(0x3d4034), 0, 1.36, -.3));     // リュック
+    body.add(mesh(bx(.72, .1, .46), darkM, 0, .93, 0));                 // ベルト
+  }
+  const gunHolder = new THREE.Group(); gunHolder.position.set(0, 1.55, .45); body.add(gunHolder);
+  return { root, body, legs, arms, gunHolder, mats: [mShirt, mSkin, mPants] };
+}
+
+const PCOL = [
+  { shirt: 0x2f6f9f, pants: 0x2b2f38, skin: 0xd9a877, hair: 0x2c2018, ring: 0x38bdf8, css: '#38bdf8' },
+  { shirt: 0xa8364a, pants: 0x30343d, skin: 0xcf9d6c, hair: 0x101010, ring: 0xfb7185, css: '#fb7185' }
+];
+const ZT = {
+  normal:  { s: 1,   r: .6, spd: w => Math.min(7, 2.4 + w * .3),    hp: w => 2 + Math.floor(w / 2), dmg: 10, bdmg: 6,  pts: 10, shirt: 0x5f5140, skin: 0x6f9258 },
+  runner:  { s: .82, r: .5, spd: w => Math.min(8.8, 4.8 + w * .3),  hp: w => 1 + Math.floor(w / 3), dmg: 8,  bdmg: 4,  pts: 20, shirt: 0x7a352e, skin: 0x82a25e },
+  tank:    { s: 1.6, r: 1,  spd: w => Math.min(4, 1.6 + w * .12),   hp: w => 8 + w * 3,             dmg: 22, bdmg: 14, pts: 50, shirt: 0x3a4258, skin: 0x587a46 },
+  // 遠くから毒の玉を吐く。止まっていると当たる
+  spitter: { s: 1,   r: .6, spd: w => Math.min(5, 3 + w * .15),     hp: w => 2 + Math.floor(w / 2), dmg: 10, bdmg: 0,  pts: 30, shirt: 0x5b2f78, skin: 0x93ab52 }
+};
+
+const ringGeo = new THREE.RingGeometry(.75, .95, 28);
+const aimMark = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 24), new THREE.MeshBasicMaterial({ color: 0xff5050, transparent: true, opacity: .85 }));
+aimMark.rotation.x = -Math.PI / 2; aimMark.visible = false; scene.add(aimMark);
+const bulletGeo = new THREE.SphereGeometry(.17, 8, 6), bulletMat = basic(0xfb923c);
+const partGeo = bx(.2, .2, .2);
+const barGeo = new THREE.PlaneGeometry(1.6, .18);
+
+// ---------- 入力 ----------
+const keys = {};
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  keys[e.key.toLowerCase()] = true;
+  if (running && e.key.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+const mouse = { x: 0, y: 0, down: false, used: false };
+cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true; });
+cv.addEventListener('mousedown', e => { mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; mouse.used = true; });
+addEventListener('mouseup', () => mouse.down = false);
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+const touches = new Map();
+const touchOf = role => { for (const v of touches.values()) if (v.role === role) return v; return null; };
+cv.addEventListener('touchstart', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches){
+    const role = t.clientX < innerWidth / 2 ? 'm0' : (mode === 2 ? 'm1' : 'aim');
+    if (touchOf(role)) continue;
+    touches.set(t.identifier, { role, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY });
+  }
+}, { passive: false });
+cv.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches){
+    const v = touches.get(t.identifier);
+    if (v){ v.x = t.clientX; v.y = t.clientY; }
+  }
+}, { passive: false });
+const endTouch = e => { for (const t of e.changedTouches) touches.delete(t.identifier); };
+cv.addEventListener('touchend', endTouch);
+cv.addEventListener('touchcancel', endTouch);
+
+const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.5), hitV = new THREE.Vector3();
+function screenToWorld(x, y){
+  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.ray.intersectPlane(aimPlane, hitV) ? { x: hitV.x, z: hitV.z } : null;
+}
+
+function moveDir(i){
+  let up, dn, lf, rt;
+  if (mode === 1){ up = keys.w || keys.arrowup; dn = keys.s || keys.arrowdown; lf = keys.a || keys.arrowleft; rt = keys.d || keys.arrowright; }
+  else if (i === 0){ up = keys.w; dn = keys.s; lf = keys.a; rt = keys.d; }
+  else { up = keys.arrowup; dn = keys.arrowdown; lf = keys.arrowleft; rt = keys.arrowright; }
+  let x = (rt ? 1 : 0) - (lf ? 1 : 0), z = (dn ? 1 : 0) - (up ? 1 : 0);
+  const m = Math.hypot(x, z); if (m){ x /= m; z /= m; }
+  const st = touchOf('m' + i);
+  if (st){
+    const jx = st.x - st.ox, jy = st.y - st.oy, d = Math.hypot(jx, jy);
+    if (d > 8){ const k = Math.min(d, 60) / 60; x = jx / d * k; z = jy / d * k; }
+  }
+  return { x, z };
+}
+
+// ---------- ゲーム状態 ----------
+let mode = 1, running = false;
+let players = [], zombies = [], bullets = [], items = [], parts = [], ftexts = [], spits = [], decals = [];
+let titleOn = true, overWhy = '', baseWarnT = 0, baseBeepT = 0, smokeT = 0;
+let score = 0, wave = 1, toSpawn = 0, spawnTimer = 0, waveBreak = 0, shake = 0;
+
+let bannerT = 0;
+function banner(t){
+  const el = $('banner'); el.textContent = t; el.classList.add('on');
+  clearTimeout(bannerT); bannerT = setTimeout(() => el.classList.remove('on'), 1800);
+}
+function ftext(t, x, y, z, color = '#fff'){
+  const el = document.createElement('div');
+  el.className = 'ftxt'; el.textContent = t; el.style.color = color;
+  document.body.append(el);
+  ftexts.push({ el, x, y, z, life: 1 });
+}
+const projV = new THREE.Vector3();
+function place(el, x, y, z){
+  projV.set(x, y, z).project(camera);
+  el.style.transform = `translate(${(projV.x + 1) / 2 * innerWidth}px,${(1 - projV.y) / 2 * innerHeight}px) translate(-50%,-50%)`;
+}
+
+function dropObj(o){
+  scene.remove(o.mesh);
+  if (o.bar) scene.remove(o.bar);
+  if (o.mats) o.mats.forEach(m => m.dispose());
+}
+function clearWorld(){
+  for (const a of [zombies, bullets, items, parts, spits, decals]) for (const o of a) dropObj(o);
+  zombies = []; bullets = []; items = []; parts = []; spits = []; decals = [];
+  for (const p of players){ scene.remove(p.root); p.label.remove(); }
+  players = [];
+  for (const f of ftexts) f.el.remove();
+  ftexts = [];
+}
+
+function makePlayer(i, name){
+  const c = PCOL[i], ch = makeChar(c);
+  const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: c.ring, transparent: true, opacity: .9, toneMapped: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = .04; ch.root.add(ring);
+  ch.root.scale.setScalar(1.2);
+  scene.add(ch.root);
+  const label = document.createElement('div');
+  label.className = 'ftxt'; label.style.color = c.css; document.body.append(label);
+  const p = Object.assign(ch, {
+    i, name, label, x: mode === 1 ? 0 : (i ? 3 : -3), z: 6, r: .6, speed: 9, flashT: 0,
+    hp: 100, maxHp: 100, cool: 0, rapid: 0, spread: 0, inv: 0, angle: 0,
+    down: false, revive: 0, walk: 0, moving: false,
+    score: 0, lv: 0, color: custom[i].color, part: custom[i].part,
+    bmat: new THREE.MeshBasicMaterial({ color: COLORS[custom[i].color].hex, toneMapped: false })
+  });
+  p.flash = new THREE.PointLight(0xffc070, 0, 9, 2); p.flash.position.set(0, 1.6, 1.8); ch.root.add(p.flash);
+  p.flashM = mesh(sph(.16), basic(0xfff1a8), 0, 1.55, 1.9, false); p.flashM.visible = false; ch.root.add(p.flashM);
+  buildGun(p);
+  return p;
+}
+
+// 銃の見た目（レベルとパーツで形が変わる）
+function buildGun(p){
+  const h = p.gunHolder;
+  while (h.children.length) h.remove(h.children[0]);
+  const g = GUNS[p.lv], col = COLORS[p.color].hex;
+  const m = lam(col, { emissive: new THREE.Color(col).multiplyScalar(.25) }), dk = basic(0x222222);
+  const L = g.len, T = .16 + p.lv * .03;
+  h.add(mesh(bx(T, T + .06, L), m, 0, 0, L / 2));
+  if (p.lv >= 1) h.add(mesh(bx(.1, .3, .14), dk, 0, -.22, L * .35));
+  if (p.lv >= 2) h.add(mesh(bx(T * 1.3, T * .5, L * .4), dk, 0, T * .6, L * .3));
+  if (p.lv >= 3) h.add(mesh(bx(.12, .12, .5), basic(0x5eead4), 0, T + .05, L * .4));
+  if (p.lv >= 4){
+    const tube = mesh(new THREE.CylinderGeometry(T * .95, T * .95, L * .6, 12), m, 0, 0, L * .7);
+    tube.rotation.x = Math.PI / 2; h.add(tube);
+  }
+  if (p.lv >= 5) for (const s of [-1, 1]) h.add(mesh(bx(.07, .07, L * .85), basic(0xe879f9), s * T * .75, 0, L * .5));
+  if (p.part === 'grip') h.add(mesh(bx(.1, .28, .12), dk, 0, -.24, L * .75));
+  if (p.part === 'barrel') h.add(mesh(bx(.08, .08, .6), dk, 0, 0, L + .3));
+  if (p.part === 'muzzle') h.add(mesh(bx(T * 2.4, T * 1.4, .18), dk, 0, 0, L + .05));
+}
+function gunStats(p){
+  const g = GUNS[p.lv], pt = PARTS[p.part];
+  const shots = g.shots + (pt.extra || 0) + (p.spread > 0 ? 2 : 0);
+  return {
+    shots, ang: g.ang || .14,
+    cool: g.cool * (pt.cool || 1) * (p.rapid > 0 ? .5 : 1),
+    dmg: g.dmg, spd: g.spd * (pt.spd || 1), pierce: g.pierce + (pt.pierce || 0),
+    blast: g.blast, size: g.size
+  };
+}
+function addScore(p, n, x, z){
+  p.score += n;
+  if (x !== undefined) ftext('+' + n, x, 2.8, z, mode === 2 ? PCOL[p.i].css : '#fff');
+  while (p.lv < GUNS.length - 1 && p.score >= GUNS[p.lv + 1].need){
+    p.lv++;
+    buildGun(p);
+    banner(`${mode === 2 ? p.name + 'の銃が ' : ''}${GUNS[p.lv].name}に進化！`);
+    burst(p.x, 1.6, p.z, COLORS[p.color].hex, 30, 7);
+    burst(p.x, 1.6, p.z, 0xfde047, 20, 5);
+    [523, 659, 784, 1047].forEach((f, k) => setTimeout(() => beep(f, .15, 'triangle', .06), k * 90));
+  }
+}
+
+function spawnZombie(){
+  const side = Math.floor(Math.random() * 4), m = 3;
+  let x, z;
+  if (side === 0){ x = rand(-AX, AX); z = -AZ - m; }
+  else if (side === 1){ x = AX + m; z = rand(-AZ, AZ); }
+  else if (side === 2){ x = rand(-AX, AX); z = AZ + m; }
+  else { x = -AX - m; z = rand(-AZ, AZ); }
+  const r = Math.random();
+  const type = (wave >= 3 && r < .12) ? 'tank' : (wave >= 2 && r < .3) ? 'spitter' : (wave >= 2 && r < .55) ? 'runner' : 'normal';
+  // 銃が強くなるほどゾンビもしぶとくなる
+  const tough = 1 + .3 * Math.max(...players.map(p => p.lv));
+  const hp0 = Math.ceil(ZT[type].hp(wave) * tough);
+  const T = ZT[type];
+  const ch = makeChar({ shirt: T.shirt, pants: 0x2d3a4a, skin: T.skin, zombie: true });
+  ch.root.scale.setScalar(T.s * 1.2); ch.root.position.set(x, 0, z);
+  scene.add(ch.root);
+  const zb = Object.assign(ch, {
+    mesh: ch.root, type, T, x, z, r: T.r, speed: T.spd(wave) * rand(.9, 1.1),
+    hp: hp0, maxHp: hp0, shot: rand(1, 2.5), atk: false,
+    goal: Math.random() < ({ tank: .7, normal: .45, runner: .3, spitter: 0 })[type] ? 'base' : 'player', flash: 0, wob: Math.random() * 6, walk: Math.random() * 6, angle: 0
+  });
+  if (type === 'tank'){
+    const bar = new THREE.Group();
+    bar.add(new THREE.Mesh(barGeo, basic(0x000000)));
+    const fg = new THREE.Mesh(barGeo, basic(0xf87171)); fg.position.z = .01;
+    bar.add(fg); zb.fg = fg; zb.bar = bar; scene.add(bar);
+  }
+  zombies.push(zb);
+}
+
+function spawnDemo(){
+  const types = ['normal', 'normal', 'runner', 'spitter', 'normal', 'tank'];
+  for (let i = 0; i < 16; i++){
+    const type = types[i % types.length], T = ZT[type];
+    const ch = makeChar({ shirt: T.shirt, pants: 0x2d3a4a, skin: T.skin, zombie: true });
+    ch.root.scale.setScalar(T.s * 1.2); scene.add(ch.root);
+    const zb = Object.assign(ch, { mesh: ch.root, type, T, demo: true, x: rand(-AX, AX), z: rand(-AZ, AZ), r: T.r,
+      wx: rand(-AX, AX), wz: rand(-AZ, AZ), dspd: rand(1, 2), hp: 1, maxHp: 1, flash: 0, wob: 0, walk: rand(0, 6), angle: 0 });
+    pushOutOfBase(zb, zb.r); zombies.push(zb);
+  }
+}
+function makeItem(kind, x, z){
+  const g = new THREE.Group();
+  if (kind === 'heal'){
+    const m = basic(0x4ade80);
+    g.add(mesh(bx(.8, .26, .26), m, 0, 0, 0, false));
+    g.add(mesh(bx(.26, .8, .26), m, 0, 0, 0, false));
+  } else if (kind === 'rapid'){
+    g.add(mesh(new THREE.OctahedronGeometry(.45), lam(0xfacc15, { emissive: 0x6b5200 }), 0, 0, 0, false));
+  } else {
+    g.add(mesh(new THREE.IcosahedronGeometry(.42), lam(0xf472b6, { emissive: 0x6b1f45 }), 0, 0, 0, false));
+  }
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(.7, 20), new THREE.MeshBasicMaterial({ color: kind === 'heal' ? 0x4ade80 : kind === 'rapid' ? 0xfacc15 : 0xf472b6, transparent: true, opacity: .3 }));
+  glow.rotation.x = -Math.PI / 2; glow.position.y = .03;
+  const root = new THREE.Group(); root.add(g); root.add(glow);
+  root.position.set(x, 0, z); scene.add(root);
+  items.push({ mesh: root, spin: g, kind, x, z, life: 10 });
+}
+
+function burst(x, y, z, color, n = 12, sp = 6){
+  for (let i = 0; i < n && parts.length < 350; i++){
+    const m = new THREE.Mesh(partGeo, basic(color));
+    m.position.set(x, y, z); scene.add(m);
+    const a = Math.random() * 6.28, s = Math.random() * sp;
+    parts.push({ mesh: m, vx: Math.cos(a) * s, vy: rand(2, 7), vz: Math.sin(a) * s, life: rand(.5, .8) });
+  }
+}
+
+function shoot(p){
+  const s = gunStats(p), mat = s.blast ? bulletMat : p.bmat;
+  for (let k = 0; k < s.shots; k++){
+    const a = p.angle + (k - (s.shots - 1) / 2) * s.ang;
+    const sx = p.x + Math.sin(a) * 1.4, sz = p.z + Math.cos(a) * 1.4;
+    const m = new THREE.Mesh(bulletGeo, mat); m.position.set(sx, 1.5, sz);
+    const bs = s.size / .17; m.scale.set(bs, bs, s.blast ? bs * 1.6 : bs * 4); m.rotation.y = a; scene.add(m);
+    bullets.push({ mesh: m, x: sx, z: sz, vx: Math.sin(a) * s.spd, vz: Math.cos(a) * s.spd, spd: s.spd,
+      life: 34 / s.spd, dead: false, owner: p, dmg: s.dmg, pierce: s.pierce, blast: s.blast, rad: s.size + .1, hit: new Set() });
+  }
+  p.cool = s.cool; p.flashT = .05;
+  if (s.blast) beep(140, .12, 'sawtooth', .04);
+  else beep((p.i ? 600 : 520) + p.lv * 60, .05, 'square', .02);
+}
+function hitZombie(zb, dmg, owner){
+  if (zb.hp <= 0) return;
+  zb.hp -= dmg; zb.flash = .1; zb.lastHit = owner;
+}
+function explode(x, z, rad, dmg, owner){
+  for (const zb of zombies){
+    if (Math.hypot(zb.x - x, zb.z - z) < rad + zb.r) hitZombie(zb, dmg, owner);
+  }
+  burst(x, 1, z, 0xfb923c, 22, 9);
+  burst(x, 1, z, 0xfde047, 12, 6);
+  shake = Math.max(shake, .12);
+  beep(70, .3, 'sawtooth', .07);
+}
+
+function nearestZombie(p, range){
+  let best = null, bd = range;
+  for (const z of zombies){
+    const d = Math.hypot(z.x - p.x, z.z - p.z);
+    if (d < bd){ bd = d; best = z; }
+  }
+  return best;
+}
+function nearestPlayer(z){
+  let best = null, bd = 1e9;
+  for (const p of players){
+    if (p.down) continue;
+    const d = Math.hypot(z.x - p.x, z.z - p.z);
+    if (d < bd){ bd = d; best = p; }
+  }
+  return best;
+}
+
+function hurt(p, dmg){
+  p.hp -= dmg; p.inv = .6; shake = .25;
+  burst(p.x, 1.4, p.z, 0xf87171, 10, 5);
+  beep(120, .2, 'sawtooth', .06);
+}
+
+// ---------- HUD ----------
+function updateHUD(){
+  $('wave').textContent = wave;
+  const br = Math.max(0, BASE.hp / BASE.max);
+  $('bb').style.width = br * 100 + '%';
+  $('bb').style.background = br > .5 ? '#60a5fa' : br > .25 ? '#facc15' : '#ef4444';
+  $('bl').textContent = `基地 ${Math.ceil(br * 100)}%`;
+  $('mid').classList.toggle('hit', baseBeepT > 0);
+  const top = Math.max(...players.map(p => p.score));
+  players.forEach((p, i) => {
+    $('n' + i).textContent = (mode === 2 && p.score > 0 && p.score === top && players[1 - i].score < top ? '👑 ' : '') + p.name;
+    $('sc' + i).textContent = p.score.toLocaleString();
+    const g = GUNS[p.lv], nx = GUNS[p.lv + 1];
+    const gl = $('g' + i);
+    if (!gl.firstChild){ gl.append(document.createElement('span'), document.createElement('span')); }
+    gl.firstChild.textContent = `Lv${p.lv + 1} ${g.name}`;
+    gl.lastChild.textContent = nx ? `次まで${(nx.need - p.score).toLocaleString()}pt` : 'MAX';
+    $('x' + i).style.width = (nx ? (p.score - g.need) / (nx.need - g.need) * 100 : 100) + '%';
+    const b = $('b' + i);
+    b.style.width = Math.max(0, p.hp / p.maxHp * 100) + '%';
+    b.style.background = p.hp > 50 ? '#4ade80' : p.hp > 25 ? '#facc15' : '#ef4444';
+    let t = p.down ? 'ダウン中' : '';
+    if (p.rapid > 0) t += ` ⚡連射 ${Math.ceil(p.rapid)}`;
+    if (p.spread > 0) t += ` 💥散弾 ${Math.ceil(p.spread)}`;
+    $('w' + i).textContent = t;
+  });
+}
+
+// ---------- 更新 ----------
+function update(dt){
+  // プレイヤー
+  for (const p of players){
+    if (p.down){
+      const helper = players.find(q => q !== p && !q.down && Math.hypot(q.x - p.x, q.z - p.z) < 2.2);
+      p.revive = helper ? p.revive + dt : Math.max(0, p.revive - dt * .5);
+      if (p.revive >= 2.5){
+        p.down = false; p.hp = 40; p.inv = 1.5; p.revive = 0;
+        ftext('復活！', p.x, 2.5, p.z, PCOL[p.i].css); beep(880, .25, 'triangle', .06);
+        if (helper) addScore(helper, 100, helper.x, helper.z);   // 助けた人にボーナス
+      }
+      continue;
+    }
+    const mv = moveDir(p.i);
+    p.x = clamp(p.x + mv.x * p.speed * dt, -AX + .7, AX - .7);
+    p.z = clamp(p.z + mv.z * p.speed * dt, -AZ + .7, AZ - .7);
+    pushOutOfBase(p, p.r);
+    p.moving = Math.hypot(mv.x, mv.z) > .1;
+    if (p.moving) p.walk += dt * 12;
+
+    let target = null, firing = false;
+    if (mode === 1){
+      const at = touchOf('aim');
+      if (at){ target = screenToWorld(at.x, at.y); firing = true; }
+      else if (mouse.used){ target = screenToWorld(mouse.x, mouse.y); firing = mouse.down; }
+      aimMark.visible = !!target;
+      if (target) aimMark.position.set(target.x, .05, target.z);
+    } else {
+      const z = nearestZombie(p, 16);
+      if (z){ target = { x: z.x, z: z.z }; firing = true; }
+    }
+    if (target) p.angle = Math.atan2(target.x - p.x, target.z - p.z);
+    else if (p.moving) p.angle = Math.atan2(mv.x, mv.z);
+
+    p.cool -= dt;
+    if (firing && target && p.cool <= 0) shoot(p);
+    // ウェーブの合間はアイテム効果の残り時間を止める
+    if (waveBreak <= 0){
+      p.rapid = Math.max(0, p.rapid - dt);
+      p.spread = Math.max(0, p.spread - dt);
+    }
+    p.inv = Math.max(0, p.inv - dt);
+  }
+  if (mode === 2) aimMark.visible = false;
+
+  // 毒の玉（動いていれば避けられる）
+  for (const sp of spits){
+    sp.x += sp.vx * dt; sp.z += sp.vz * dt; sp.life -= dt;
+    sp.mesh.position.set(sp.x, 1.5, sp.z);
+    for (const p of players){
+      if (p.down || sp.life <= 0) continue;
+      if (Math.hypot(p.x - sp.x, p.z - sp.z) < p.r + .4){
+        sp.life = 0;
+        if (p.inv <= 0) hurt(p, sp.dmg);
+      }
+    }
+  }
+  spits = spits.filter(sp => { if (sp.life <= 0) scene.remove(sp.mesh); return sp.life > 0; });
+
+  // 弾
+  for (const b of bullets){
+    b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
+    b.mesh.position.set(b.x, 1.5, b.z);
+  }
+
+  // ウェーブ管理
+  if (waveBreak > 0){
+    waveBreak -= dt;
+    if (waveBreak <= 0){
+      wave++;
+      toSpawn = Math.round((6 + wave * 5) * (mode === 2 ? 1.5 : 1));
+      spawnTimer = .5;
+      banner('WAVE ' + wave);
+      beep(660, .25, 'triangle', .06);
+    }
+  } else if (toSpawn > 0){
+    spawnTimer -= dt;
+    if (spawnTimer <= 0){
+      spawnZombie(); toSpawn--;
+      spawnTimer = Math.max(.12, 1 - wave * .1) / (mode === 2 ? 1.4 : 1);
+    }
+  } else if (zombies.length === 0){
+    waveBreak = 2.5;
+    banner(`WAVE ${wave} CLEAR!`);
+    beep(880, .3, 'triangle', .06);
+    BASE.hp = Math.min(BASE.max, BASE.hp + 40);   // 基地を少し修理
+    // クリアボーナスは生き残っている人だけ
+    for (const p of players) if (!p.down) addScore(p, wave * 100, p.x, p.z);
+    for (const p of players) if (p.down){
+      p.down = false; p.hp = 40; p.inv = 1.5; p.revive = 0;
+      ftext('復活！', p.x, 2.5, p.z, PCOL[p.i].css);
+    }
+  }
+
+  // ゾンビ
+  let baseHit = false;
+  for (const zb of zombies){
+    zb.wob += dt * 6;
+    zb.flash = Math.max(0, zb.flash - dt);
+    const tgt = nearestPlayer(zb);
+    zb.atk = false;
+    if (zb.goal === 'base'){
+      const dx = BASE.x - zb.x, dz = BASE.z - zb.z, d = Math.hypot(dx, dz);
+      zb.angle = Math.atan2(dx, dz);
+      if (d > BASE.r + zb.r + .25){
+        const a = zb.angle + Math.sin(zb.wob) * .25;
+        zb.x += Math.sin(a) * zb.speed * dt; zb.z += Math.cos(a) * zb.speed * dt;
+        zb.walk += dt * zb.speed * 2;
+      } else {
+        zb.atk = true; zb.walk += dt * 14;
+        BASE.hp -= zb.T.bdmg * dt; baseHit = true;
+      }
+    } else if (tgt && zb.type === 'spitter'){
+      const dir = Math.atan2(tgt.x - zb.x, tgt.z - zb.z), d = Math.hypot(tgt.x - zb.x, tgt.z - zb.z);
+      const inside = Math.abs(zb.x) < AX && Math.abs(zb.z) < AZ;
+      const mv = (!inside || d > 11) ? 1 : d < 7 ? -.7 : 0;
+      zb.x = clamp(zb.x + Math.sin(dir) * zb.speed * mv * dt, -AX - 4, AX + 4);
+      zb.z = clamp(zb.z + Math.cos(dir) * zb.speed * mv * dt, -AZ - 4, AZ + 4);
+      zb.angle = dir;
+      if (mv) zb.walk += dt * zb.speed * 2;
+      zb.shot -= dt;
+      if (zb.shot <= 0 && inside){
+        zb.shot = Math.max(1.1, 2.4 - wave * .1);
+        const m = new THREE.Mesh(bulletGeo, basic(0x86efac)); m.scale.setScalar(2);
+        m.position.set(zb.x, 1.5, zb.z); scene.add(m);
+        const sp = Math.min(13, 8 + wave * .4);
+        spits.push({ mesh: m, x: zb.x, z: zb.z, vx: Math.sin(dir) * sp, vz: Math.cos(dir) * sp, life: 3.5, dmg: zb.T.dmg });
+        beep(300, .08, 'sine', .03);
+      }
+    } else if (tgt){
+      const a = Math.atan2(tgt.x - zb.x, tgt.z - zb.z) + Math.sin(zb.wob) * .3;
+      zb.x += Math.sin(a) * zb.speed * dt;
+      zb.z += Math.cos(a) * zb.speed * dt;
+      zb.angle = a;
+      zb.walk += dt * zb.speed * 2;
+    }
+    for (const p of players){
+      if (p.down) continue;
+      const d = Math.hypot(p.x - zb.x, p.z - zb.z) || .001;
+      if (d < p.r + zb.r){
+        if (p.inv <= 0) hurt(p, zb.T.dmg);
+        const k = (p.r + zb.r - d) / d;
+        zb.x -= (p.x - zb.x) * k; zb.z -= (p.z - zb.z) * k;
+      }
+    }
+    for (const b of bullets){
+      if (b.dead || zb.hp <= 0 || b.hit.has(zb)) continue;
+      if (Math.hypot(b.x - zb.x, b.z - zb.z) < zb.r + b.rad){
+        b.hit.add(zb);
+        if (b.blast) explode(b.x, b.z, b.blast, b.dmg, b.owner);
+        else hitZombie(zb, b.dmg, b.owner);
+        const kb = zb.type === 'tank' ? .12 : .45;
+        zb.x += b.vx / b.spd * kb; zb.z += b.vz / b.spd * kb;
+        burst(b.x, 1.5, b.z, 0xd9f99d, 4, 3);
+        if (b.pierce > 0) b.pierce--; else b.dead = true;
+      }
+    }
+  }
+  for (const zb of zombies) pushOutOfBase(zb, zb.r);
+  baseWarnT -= dt; baseBeepT -= dt;
+  if (baseHit){
+    if (baseWarnT <= 0){ banner('基地が攻撃されている！'); baseWarnT = 12; }
+    if (baseBeepT <= 0){ beep(95, .12, 'square', .05); baseBeepT = .45; burst(BASE.x + rand(-2, 2), 1.2, BASE.z + rand(-2, 2), 0x9a9a9a, 3, 3); }
+  }
+  // ゾンビ同士の押し合い
+  for (let i = 0; i < zombies.length; i++) for (let j = i + 1; j < zombies.length; j++){
+    const a = zombies[i], b = zombies[j], dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz), m = a.r + b.r;
+    if (d > 0 && d < m){ const k = (m - d) / 2 / d; a.x += dx * k; a.z += dz * k; b.x -= dx * k; b.z -= dz * k; }
+  }
+  // 撃破
+  zombies = zombies.filter(zb => {
+    if (zb.hp > 0) return true;
+    const killer = zb.lastHit || players[0];
+    addScore(killer, zb.T.pts, zb.x, zb.z);
+    burst(zb.x, 1.2 * zb.T.s, zb.z, zb.T.skin, zb.type === 'tank' ? 30 : 16, 7);
+    burst(zb.x, 1.2 * zb.T.s, zb.z, zb.T.shirt, 8, 6);
+    beep(200, .12, 'triangle', .05);
+    if (Math.abs(zb.x) < AX && Math.abs(zb.z) < AZ){
+      const dm = new THREE.Mesh(new THREE.CircleGeometry(rand(.6, 1.1) * zb.T.s, 12), new THREE.MeshBasicMaterial({ color: 0x141a0e, transparent: true, opacity: .6, depthWrite: false }));
+      dm.rotation.x = -Math.PI / 2; dm.position.set(zb.x, .025 + decals.length * .0004, zb.z); scene.add(dm);
+      decals.push({ mesh: dm, mats: [dm.material], life: 25 });
+      if (decals.length > 50) dropObj(decals.shift());
+    }
+    if (Math.random() < (zb.type === 'tank' ? .6 : .1)){
+      const ip = { x: clamp(zb.x, -AX + 1.5, AX - 1.5), z: clamp(zb.z, -AZ + 1.5, AZ - 1.5) };
+      pushOutOfBase(ip, 1.4);   // 柵の外や基地の中には落とさない
+      makeItem(['heal', 'rapid', 'spread'][Math.floor(Math.random() * 3)], ip.x, ip.z);
+    }
+    dropObj(zb);
+    return false;
+  });
+  bullets = bullets.filter(b => {
+    const keep = !b.dead && b.life > 0 && Math.abs(b.x) < AX + 6 && Math.abs(b.z) < AZ + 6;
+    if (!keep) scene.remove(b.mesh);
+    return keep;
+  });
+
+  // アイテム
+  for (const it of items){
+    it.life -= dt;
+    for (const p of players){
+      if (p.down || it.life <= 0) continue;
+      if (Math.hypot(p.x - it.x, p.z - it.z) < 1.4){
+        it.life = 0;
+        const c = PCOL[p.i].css;
+        if (it.kind === 'heal'){ p.hp = Math.min(p.maxHp, p.hp + 30); ftext('回復！', it.x, 2, it.z, c); }
+        if (it.kind === 'rapid'){ p.rapid = 8; ftext('連射！', it.x, 2, it.z, c); }
+        if (it.kind === 'spread'){ p.spread = 8; ftext('散弾！', it.x, 2, it.z, c); }
+        beep(990, .15, 'sine', .07);
+      }
+    }
+  }
+  items = items.filter(it => { if (it.life <= 0) dropObj(it); return it.life > 0; });
+
+  // 基地
+  if (BASE.hp < BASE.max * .4){
+    smokeT -= dt;
+    if (smokeT <= 0){ smokeT = .25; burst(BASE.x + rand(-1, 1), 2.6, BASE.z + rand(-1, 1), 0x444444, 2, 1.5); }
+  }
+  if (BASE.hp <= 0){
+    BASE.hp = 0; overWhy = 'base';
+    for (let k = 0; k < 5; k++) burst(BASE.x + rand(-1.5, 1.5), 1.5, BASE.z + rand(-1.5, 1.5), k % 2 ? 0xfb923c : 0x777777, 30, 10);
+    shake = .6; beep(60, .8, 'sawtooth', .09);
+    updateHUD(); gameOver(); return;
+  }
+  // ダウン・ゲームオーバー判定
+  for (const p of players){
+    if (!p.down && p.hp <= 0){
+      if (mode === 1){ updateHUD(); gameOver(); return; }
+      p.down = true; p.hp = 0; p.revive = 0; p.rapid = 0; p.spread = 0;
+      beep(90, .4, 'sawtooth', .06);
+    }
+  }
+  if (players.every(p => p.down)){ updateHUD(); gameOver(); return; }
+  updateHUD();
+}
+
+// ---------- 見た目の更新（毎フレーム） ----------
+let torchT = 0;
+function animate(dt, t){
+  for (const p of players){
+    p.root.position.set(p.x, 0, p.z);
+    p.root.rotation.y = p.angle;
+    p.body.rotation.x = p.down ? -Math.PI / 2 : 0;
+    p.body.position.y = p.down ? .35 : 0;
+    const sw = p.moving && !p.down ? Math.sin(p.walk) * .7 : 0;
+    p.legs[0].rotation.x = sw; p.legs[1].rotation.x = -sw;
+    p.root.visible = p.down || !(p.inv > 0 && Math.floor(p.inv * 20) % 2);
+    p.flashT -= dt; p.flash.intensity = p.flashT > 0 ? 3 : 0; p.flashM.visible = p.flashT > 0;
+    if (p.down){
+      p.label.textContent = p.revive > 0 ? `救助中 ${Math.floor(p.revive / 2.5 * 100)}%` : 'HELP!';
+      p.label.style.display = ''; place(p.label, p.x, 1.4, p.z);
+    } else if (mode === 2){
+      p.label.textContent = 'P' + (p.i + 1);
+      p.label.style.display = ''; place(p.label, p.x, 3.6, p.z);
+    } else p.label.style.display = 'none';
+  }
+  for (const zb of zombies){
+    zb.root.position.set(zb.x, 0, zb.z);
+    zb.root.rotation.y = zb.angle;
+    const sw = Math.sin(zb.walk) * .6;
+    zb.legs[0].rotation.x = sw; zb.legs[1].rotation.x = -sw;
+    zb.arms[0].rotation.x = -.15 + Math.sin(zb.walk) * .15;
+    zb.arms[1].rotation.x = -.15 - Math.sin(zb.walk) * .15;
+    const e = zb.flash > 0 ? 0x777777 : 0;
+    if (zb.mats[0].emissive.getHex() !== e) zb.mats.forEach(m => m.emissive.setHex(e));
+    if (zb.bar){
+      zb.bar.position.set(zb.x, 4.6, zb.z);
+      zb.bar.quaternion.copy(camera.quaternion);
+      const r = Math.max(0, zb.hp / zb.maxHp);
+      zb.fg.scale.x = r || .001; zb.fg.position.x = -(1 - r) * .8;
+    }
+  }
+  for (const d of decals){ d.life -= dt; if (d.life < 5) d.mesh.material.opacity = Math.max(0, d.life / 5 * .6); }
+  while (decals.length && decals[0].life <= 0) dropObj(decals.shift());
+  for (const it of items){
+    it.spin.rotation.y += dt * 2.5;
+    it.spin.position.y = .9 + Math.sin(t / 300) * .15;
+    it.mesh.visible = !(it.life < 3 && Math.floor(it.life * 8) % 2);
+  }
+  for (const q of parts){
+    q.vy -= 18 * dt;
+    q.mesh.position.x += q.vx * dt; q.mesh.position.y += q.vy * dt; q.mesh.position.z += q.vz * dt;
+    if (q.mesh.position.y < .1){ q.mesh.position.y = .1; q.vy *= -.3; q.vx *= .7; q.vz *= .7; }
+    q.life -= dt; q.mesh.scale.setScalar(Math.max(.01, Math.min(1, q.life * 2)));
+  }
+  parts = parts.filter(q => { if (q.life <= 0) scene.remove(q.mesh); return q.life > 0; });
+  for (const f of ftexts){
+    f.y += dt * 1.5; f.life -= dt;
+    f.el.style.opacity = Math.min(1, f.life * 2);
+    place(f.el, f.x, f.y, f.z);
+  }
+  ftexts = ftexts.filter(f => { if (f.life <= 0) f.el.remove(); return f.life > 0; });
+
+  torchT -= dt;
+  if (torchT <= 0){ torchT = .08; for (const l of torches) l.intensity = 1 + Math.random() * .4; }
+  shake = Math.max(0, shake - dt);
+  if (titleOn){
+    // タイトル画面：基地のまわりをゆっくり回る
+    const a = t / 11000;
+    camera.position.set(Math.sin(a) * 27, 8.5, Math.cos(a) * 27); camera.lookAt(0, 4.5, 0);
+    for (const zb of zombies){
+      if (!zb.demo) continue;
+      const dx = zb.wx - zb.x, dz = zb.wz - zb.z, d = Math.hypot(dx, dz);
+      if (d < 1){ zb.wx = rand(-AX, AX); zb.wz = rand(-AZ, AZ); continue; }
+      zb.angle = Math.atan2(dx, dz);
+      zb.x += dx / d * zb.dspd * dt; zb.z += dz / d * zb.dspd * dt;
+      pushOutOfBase(zb, zb.r); zb.walk += dt * zb.dspd * 2.2;
+    }
+  } else {
+    camera.position.copy(camBase); camera.lookAt(0, 0, 1);
+    if (shake > 0) camera.position.add(new THREE.Vector3(rand(-.4, .4), rand(-.4, .4), rand(-.4, .4)));
+  }
+
+  for (const i of [0, 1]){
+    const st = running ? touchOf('m' + i) : null, el = $('s' + i);
+    if (!st){ el.style.display = 'none'; continue; }
+    el.style.display = 'block'; el.style.left = st.ox + 'px'; el.style.top = st.oy + 'px';
+    const jx = st.x - st.ox, jy = st.y - st.oy, d = Math.hypot(jx, jy), k = d > 60 ? 60 / d : 1;
+    el.firstChild.style.transform = `translate(${jx * k}px,${jy * k}px)`;
+  }
+}
+
+let last = performance.now();
+function loop(t){
+  const dt = Math.min(.05, (t - last) / 1000 || 0); last = t;
+  if (running) update(dt);
+  animate(dt, t);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ---------- ランキング ----------
+const RANK_N = 10;
+let db = null, uid = null, online = false, tabMode = 1, lastLocalAt = 0;
+const rankTok = {};
+function withTimeout(p, ms){ return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({ code: 'timeout' }), ms))]); }
+const localList = m => ls.get('zs_rank' + m, []);
+function clean(d){
+  d = d || {};
+  return { name: String(d.name || '名無し').slice(0, 24), score: Math.max(0, Math.floor(+d.score || 0)), wave: Math.max(1, Math.floor(+d.wave || 1)) };
+}
+async function fetchRank(m){
+  if (online){
+    try{
+      const s = await withTimeout(db.collection('rank' + m).orderBy('score', 'desc').limit(RANK_N).get(), 10000);
+      return { src: 'online', rows: s.docs.filter(d => d.exists).map(d => Object.assign(clean(d.data()), { me: d.id === uid })) };
+    }catch(e){ return { src: 'error', rows: localList(m).map(d => Object.assign(clean(d), { me: d.at === lastLocalAt })) }; }
+  }
+  return { src: 'local', rows: localList(m).map(d => Object.assign(clean(d), { me: d.at === lastLocalAt })) };
+}
+async function renderRank(which, m){
+  const tok = rankTok[which] = (rankTok[which] || 0) + 1;
+  const ol = $('list' + which), note = $('note' + which);
+  const msg = t => { const li = document.createElement('li'); li.className = 'msg'; li.textContent = t; ol.replaceChildren(li); };
+  msg('読み込み中…');
+  const { src, rows } = await fetchRank(m);
+  if (tok !== rankTok[which]) return;
+  if (!rows.length) msg('まだ記録がありません。最初のランカーになろう！');
+  else ol.replaceChildren(...rows.map((r, i) => {
+    const li = document.createElement('li'); if (r.me) li.className = 'me';
+    for (const [c, t] of [['n', i + 1], ['nm', r.name], ['wv', 'WAVE ' + r.wave], ['sc', r.score.toLocaleString()]]){
+      const s = document.createElement('span'); s.className = c; s.textContent = t; li.append(s);
+    }
+    return li;
+  }));
+  note.textContent = src === 'online'
+    ? 'みんなのランキングです（1人1件、自己ベストを表示）。ニックネームはほかの人にも表示されます。'
+    : src === 'error' ? 'みんなのランキングを読み込めなかったため、この端末の記録を表示しています。'
+    : 'この端末だけのランキングです。';
+}
+async function submit(m, entry){
+  lastLocalAt = Date.now();
+  const l = localList(m); l.push(Object.assign({ at: lastLocalAt }, entry));
+  l.sort((a, b) => b.score - a.score); ls.set('zs_rank' + m, l.slice(0, RANK_N));
+  if (!online) return 'local';
+  try{
+    const ref = db.collection('rank' + m).doc(uid);
+    const s = await withTimeout(ref.get(), 10000);
+    const prev = s.exists ? clean(s.data()) : null;
+    if (prev && prev.score >= entry.score) return { k: 'notbest', prev: prev.score };
+    await withTimeout(ref.set({ name: entry.name, score: entry.score, wave: entry.wave, at: Date.now() }), 10000);
+    return 'best';
+  }catch(e){
+    return e && e.code === 'invalid_argument' ? 'denied' : 'error';
+  }
+}
+function regText(r){
+  if (r && r.k === 'notbest') return `自己ベスト（${r.prev.toLocaleString()}点）には届きませんでした。`;
+  return {
+    best: '自己ベスト更新！ みんなのランキングに登録しました。',
+    local: 'この端末のランキングに記録しました。',
+    denied: '閲覧のみの共有設定のため、みんなのランキングには登録できませんでした。',
+    error: '通信できなかったため、みんなのランキングには登録できませんでした。'
+  }[r] || '';
+}
+(async () => {
+  try{
+    if (window.claude && typeof claude.use === 'function'){
+      const [d, u] = await Promise.all([claude.use('db'), claude.use('user')]);
+      db = d;
+      if (u) uid = await u.id();
+      online = !!(db && uid);
+    }
+  }catch(e){ online = false; }
+  if (!$('start').classList.contains('hidden')) renderRank('A', tabMode);
+})();
+
+// ---------- 画面 ----------
+const HOWTO = {
+  1: ['【PC】WASD／矢印キーで移動、マウスで狙ってクリック（長押し）で射撃',
+      '【iPad】画面の左半分をドラッグで移動、右半分をタッチした方向へ射撃',
+      '紫のゾンビは遠くから毒の玉を吐きます。動いてよけよう',
+      '中央の基地を守ろう。基地が壊されても負けです',
+      'ポイントが貯まると銃が進化します（右の「銃の進化表」）'],
+  2: ['【PC】P1はWASD、P2は矢印キーで移動。近くのゾンビを自動で狙って撃ちます',
+      '【iPad】画面の左半分でP1、右半分でP2を動かします',
+      '紫のゾンビは遠くから毒の玉を吐きます。動いてよけよう',
+      'ゾンビのポイントはとどめを刺した人のもの。ポイントで銃が進化し、最後に多い方が勝ち',
+      '倒れた仲間を助け起こすと+100pt。2人とも倒れるか、中央の基地が壊されたら終わり']
+};
+function savePrefs(){ ls.set('zs_custom', custom); ls.set('zs_name0', names[0]); ls.set('zs_name1', names[1]); }
+
+function renderCards(){
+  const wrap = $('cards'); wrap.replaceChildren();
+  for (let i = 0; i < mode; i++){
+    const c = custom[i], card = document.createElement('div');
+    card.className = 'card'; card.style.borderColor = PCOL[i].css;
+    card.innerHTML =
+      `<div class="ct" style="color:${PCOL[i].css}">プレイヤー${i + 1}</div>` +
+      `<label for="name${i}">ニックネーム</label><input id="name${i}" maxlength="10" autocomplete="off" placeholder="${i ? '例：たろう' : '例：ゆう'}">` +
+      `<label>銃の色</label><div class="sws">${COLORS.map((co, k) => `<button class="swb${k === c.color ? ' on' : ''}" data-k="${k}" style="background:${co.css}" aria-label="${co.name}" title="${co.name}"></button>`).join('')}</div>` +
+      `<label>カスタムパーツ</label><div class="parts">${Object.entries(PARTS).map(([k, pt]) => `<button class="pb${k === c.part ? ' on' : ''}" data-p="${k}"><b>${pt.name}</b><small>${pt.desc}</small></button>`).join('')}</div>` +
+      `<div class="prev">${gunSVG(0, COLORS[c.color].css, c.part)}<span>${COLORS[c.color].name}の${GUNS[0].name}</span></div>`;
+    const inp = card.querySelector('input');
+    inp.value = names[i];
+    inp.addEventListener('input', () => { names[i] = inp.value.trim(); savePrefs(); });
+    card.addEventListener('click', e => {
+      const sw = e.target.closest('.swb'), pb = e.target.closest('.pb');
+      if (sw) c.color = +sw.dataset.k;
+      else if (pb) c.part = pb.dataset.p;
+      else return;
+      savePrefs(); renderCards(); renderGunTable();
+    });
+    wrap.append(card);
+  }
+}
+function renderGunTable(){
+  const c = custom[0];
+  $('gunTable').innerHTML = GUNS.map((g, lv) =>
+    `<tr><td>${gunSVG(lv, COLORS[c.color].css, c.part)}</td><td><b>Lv${lv + 1} ${g.name}</b><br><small>${g.desc}</small></td><td class="need">${g.need ? g.need.toLocaleString() + 'pt' : 'スタート'}</td></tr>`
+  ).join('');
+}
+function setMode(m){
+  mode = m;
+  for (const b of $('modeSeg').children) b.classList.toggle('on', +b.dataset.m === m);
+  renderCards();
+  const h = $('howto'); h.replaceChildren();
+  for (const t of HOWTO[m]){ const p = document.createElement('p'); p.textContent = t; h.append(p); }
+  const p = document.createElement('p');
+  p.innerHTML = 'アイテム：<span class="sw" style="background:#4ade80"></span>緑の十字＝回復　<span class="sw" style="background:#facc15"></span>黄色＝連射　<span class="sw" style="background:#f472b6"></span>ピンク＝弾が2発増える';
+  h.append(p);
+  setTab(m);
+}
+function setTab(m){
+  tabMode = m;
+  for (const b of $('tabsA').children) b.classList.toggle('on', +b.dataset.m === m);
+  if (!$('rankBox').classList.contains('hidden')) renderRank('A', m);
+}
+function setRTab(t){
+  for (const b of $('rtabs').children) b.classList.toggle('on', b.dataset.t === t);
+  $('gunBox').classList.toggle('hidden', t !== 'gun');
+  $('rankBox').classList.toggle('hidden', t !== 'rank');
+  if (t === 'rank') renderRank('A', tabMode);
+}
+$('modeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(+b.dataset.m); });
+$('tabsA').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(+b.dataset.m); });
+$('rtabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRTab(b.dataset.t); });
+
+function startGame(){
+  const nm = [0, 1].map(i => (names[i] || 'プレイヤー' + (i + 1)).slice(0, 10));
+  savePrefs();
+  titleOn = false;
+  clearWorld();
+  for (const k in keys) keys[k] = false;
+  touches.clear(); mouse.down = false;
+  for (let i = 0; i < mode; i++) players.push(makePlayer(i, nm[i]));
+  wave = 1; waveBreak = 0; spawnTimer = 1;
+  BASE.hp = BASE.max; overWhy = ''; baseWarnT = 0;
+  toSpawn = Math.round(8 * (mode === 2 ? 1.5 : 1));
+  $('hp1').style.visibility = mode === 2 ? 'visible' : 'hidden';
+  $('start').classList.add('hidden'); $('over').classList.add('hidden'); $('hud').classList.remove('hidden');
+  updateHUD();
+  running = true;
+  banner('WAVE 1');
+  beep(440, .15, 'triangle', .06);
+}
+async function gameOver(){
+  if (!running) return;
+  running = false; aimMark.visible = false;
+  beep(90, .6, 'sawtooth', .07);
+  score = players.reduce((s, p) => s + p.score, 0);
+  const entry = { name: players.map(p => p.name).join(' & '), score, wave };
+  const res = $('result'); res.style.whiteSpace = 'pre-line';
+  if (mode === 1){
+    res.textContent = `${overWhy === 'base' ? '基地が破壊された…' : 'やられてしまった…'}\n到達ウェーブ ${wave}　スコア ${score.toLocaleString()}\n銃：Lv${players[0].lv + 1} ${GUNS[players[0].lv].name}`;
+  } else {
+    const [a, b] = players;
+    const head = a.score === b.score ? '引き分け！' : `${(a.score > b.score ? a : b).name} の勝ち！`;
+    res.textContent = `${overWhy === 'base' ? '基地が破壊された…' : '2人とも倒れてしまった…'}\n🏆 ${head}\n${a.name}：${a.score.toLocaleString()}pt（${GUNS[a.lv].name}）\n${b.name}：${b.score.toLocaleString()}pt（${GUNS[b.lv].name}）\n到達ウェーブ ${wave}　2人の合計 ${score.toLocaleString()}pt`;
+  }
+  $('regMsg').textContent = 'ランキングに登録中…';
+  $('rankTitleB').textContent = mode === 1 ? '1人プレイ ランキング' : '2人プレイ ランキング（2人の合計）';
+  $('listB').replaceChildren(); $('noteB').textContent = '';
+  setTimeout(() => { $('over').classList.remove('hidden'); $('hud').classList.add('hidden'); }, 900);
+  const r = await submit(mode, entry);
+  $('regMsg').textContent = regText(r);
+  renderRank('B', mode);
+}
+$('startBtn').onclick = startGame;
+$('retryBtn').onclick = startGame;
+$('titleBtn').onclick = () => {
+  $('over').classList.add('hidden'); $('start').classList.remove('hidden');
+  clearWorld(); titleOn = true; spawnDemo(); $('start').scrollTop = 0;
+  setMode(mode);
+};
+renderGunTable();
+spawnDemo();
+setMode(1);
+}
+</script>
+</body>
+</html>
